@@ -29,6 +29,15 @@ macOS 14.2, Apple Events usage description.
 - Duplicate installation: identical copies existed in `/Applications` and `~/Applications`.
   Both were backed up; only `/Applications/MicPause.app` remains.
 
+- Quit hung when MicPause owned a pause (`terminateLater` never ran); now cancel, release, terminate.
+- Review fixes: a transient Kaset failure no longer loses the resume (up to 3 bounded retries);
+  a quick Auto pause off/on during an in-flight pause no longer leaves music paused; quitting
+  during an in-flight pause waits for it.
+
+### Known limitation
+Logout/restart while MicPause owns a pause is cancelled once by the release step (unverified
+how macOS treats this); the release takes at most a few seconds.
+
 ### Verification record (this machine, arm64, macOS 27.2)
 Done: `scripts/test.sh` 50/50; build + validate; install; one copy, one process, no Dock
 icon (`LSUIElement`), no network sockets, no entitlements, no legacy service; graceful quit

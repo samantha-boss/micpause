@@ -79,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         case .releasing:
             return .terminateCancel
         case .idle:
-            guard model.ownsPause else { return .terminateNow }
+            guard model.needsReleaseBeforeQuit else { return .terminateNow }
             releaseState = .releasing
             popover.performClose(nil)
             Task {

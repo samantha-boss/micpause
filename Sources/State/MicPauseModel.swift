@@ -24,6 +24,10 @@ final class MicPauseModel: ObservableObject {
     private var player = PlayerStatus()
     private var issue: PlaybackIssue?
     private var unknownCount = 0
+    private static let maxResumeAttempts = 3
+    private static let resumeRetryInterval: TimeInterval = 2
+    private var resumeAttempts = 0
+    private var lastResumeAttempt: TimeInterval = 0
     private var busy = false          // a pause/resume is in flight
     private var refreshing = false    // a display refresh is in flight
     private var lastRefresh: TimeInterval = 0
@@ -57,10 +61,14 @@ final class MicPauseModel: ObservableObject {
     /// True while MicPause is responsible for a pause it has not yet released.
     var ownsPause: Bool { ownership != nil }
 
+    /// True if quitting now could leave Kaset paused: an owned pause, or one in flight.
+    var needsReleaseBeforeQuit: Bool { ownership != nil || busy }
+
     /// Releases a pause MicPause owns (using the usual ownership checks) before quitting.
     func prepareToTerminate() async {
         monitorTimer?.invalidate()
         refreshTimer?.invalidate()
+        while busy { try? await Task.sleep(nanoseconds: 100_000_000) }   // let an in-flight pause finish
         await resumeIfOwned()
     }
 
@@ -107,10 +115,18 @@ final class MicPauseModel: ObservableObject {
         guard enabled, !busy else { return }
         let reading = MicrophoneMonitor.read()
         unknownCount = reading == .unavailable ? min(unknownCount + 1, 1_000) : 0
-        switch tracker.update(reading, now: ProcessInfo.processInfo.systemUptime) {
+        let now = ProcessInfo.processInfo.systemUptime
+        switch tracker.update(reading, now: now) {
         case .began: runExclusively { await self.pauseIfPlaying() }
         case .ended: runExclusively { await self.resumeIfOwned() }
-        case nil: break
+        case nil:
+            // Retry a resume that failed transiently, or one left behind by a quick
+            // off/on toggle while a pause was in flight. Bounded, and only when the mic is quiet.
+            if ownership != nil, !tracker.inSession, reading == .idle,
+               resumeAttempts < Self.maxResumeAttempts,
+               now - lastResumeAttempt >= Self.resumeRetryInterval {
+                runExclusively { await self.resumeIfOwned() }
+            }
         }
         publish()
     }
@@ -131,6 +147,7 @@ final class MicPauseModel: ObservableObject {
         switch await controller.pause() {
         case .value:
             ownership = PauseOwnership(pid: pid, trackID: track)
+            resumeAttempts = 0
             player.state = .paused
             issue = nil
             if !enabled { await resumeIfOwned() }   // auto pause was switched off mid-flight
@@ -139,17 +156,30 @@ final class MicPauseModel: ObservableObject {
         }
     }
 
+    /// Resumes only music MicPause paused. Ownership is spent on a definite answer (resumed,
+    /// or the user/track/process changed) but kept for a few retries on transient failures.
     private func resumeIfOwned() async {
         guard let owned = ownership else { return }
-        ownership = nil   // ownership is spent whether or not resuming is allowed
-        publish()
-        let pid = KasetController.runningPID()
-        guard pid != nil, let info = await fetchInfo(),
-              owned.allowsResume(currentPID: pid, info: info) else { return }
+        resumeAttempts += 1
+        lastResumeAttempt = ProcessInfo.processInfo.systemUptime
+        let canRetry = enabled && resumeAttempts < Self.maxResumeAttempts
+        guard let pid = KasetController.runningPID() else {
+            ownership = nil
+            markNotRunning()
+            return
+        }
+        guard let info = await fetchInfo() else {
+            if player.state == .notRunning || !canRetry { ownership = nil }
+            return
+        }
+        ownership = nil
+        guard owned.allowsResume(currentPID: pid, info: info) else { return }
         switch await controller.play() {
         case .value: player.state = .playing; issue = nil
         case .notRunning: markNotRunning()
-        case .failure(let failure): issue = failure
+        case .failure(let failure):
+            issue = failure
+            if canRetry { ownership = owned }
         }
     }
 
