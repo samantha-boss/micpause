@@ -148,6 +148,7 @@ final class MicPauseModel: ObservableObject {
     private func pauseIfPlaying() async {
         resumeAttempts = 0
         for player in PlayerID.allCases {
+            guard enabled else { break }   // auto pause was switched off mid-flight
             guard let pid = PlayerController.runningPID(player) else { markNotRunning(player); continue }
             guard let info = await fetchInfo(player), info.isPlaying,
                   let track = info.currentTrack?.id else { continue }
@@ -212,7 +213,7 @@ final class MicPauseModel: ObservableObject {
 
     private func markNotRunning(_ player: PlayerID) {
         players[player] = PlayerStatus(state: .notRunning, name: player.displayName)
-        if issues[player] != .permissionDenied { issues[player] = nil }
+        issues[player] = nil   // a player that isn't running can't be a problem; it is re-detected on next contact
     }
 
     // MARK: Display refresh

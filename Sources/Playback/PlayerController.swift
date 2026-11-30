@@ -80,13 +80,17 @@ final class PlayerController: @unchecked Sendable {
             if s is "stopped" then return s
             set n to ""
             set a to ""
+            set tid to ""
+            try
+                set tid to (id of current track)
+            end try
             try
                 set n to (name of current track)
             end try
             try
                 set a to (artist of current track)
             end try
-            return s & linefeed & (id of current track) & linefeed & n & linefeed & a
+            return s & linefeed & tid & linefeed & n & linefeed & a
             """
         case .music:
             return """
