@@ -16,7 +16,7 @@ func expect(_ condition: @autoclosure () -> Bool, _ name: String, line: Int = #l
 func info(playing: Bool = false, paused: Bool = false, id: String? = "abc",
           name: String? = "Song", artist: String? = "Band") -> PlayerInfo {
     PlayerInfo(isPlaying: playing, isPaused: paused,
-               currentTrack: id.map { PlayerInfo.Track(videoId: $0, name: name, artist: artist) })
+               currentTrack: id.map { PlayerInfo.Track(id: $0, name: name, artist: artist) })
 }
 
 // MARK: SessionTracker
@@ -94,7 +94,7 @@ do {
     """
     let decoded = try? JSONDecoder().decode(PlayerInfo.self, from: Data(json.utf8))
     expect(decoded?.isPlaying == true, "decodes isPlaying")
-    expect(decoded?.currentTrack?.videoId == "abc", "decodes videoId")
+    expect(decoded?.currentTrack?.id == "abc", "decodes videoId")
     expect(decoded?.currentTrack?.name == "Song" && decoded?.currentTrack?.artist == "Band", "decodes name/artist")
     let minimal = try? JSONDecoder().decode(
         PlayerInfo.self, from: Data(#"{"isPlaying":false,"isPaused":true,"currentTrack":{"videoId":"q"}}"#.utf8))
@@ -111,7 +111,7 @@ do {
     expect(s.menuSymbol == "mic.fill", "microphone active")
     s.ownsPause = true
     expect(s.menuSymbol == "pause.circle", "paused by MicPause")
-    s.issue = .commandFailed
+    s.issue = PlayerIssue(player: .kaset, kind: .commandFailed)
     expect(s.menuSymbol == "exclamationmark.circle" && s.health == .attention, "error beats pause")
     s.issue = nil; s.micUnavailable = true
     expect(s.menuSymbol == "exclamationmark.circle", "mic status unavailable is an error")
@@ -123,9 +123,10 @@ do {
 do {
     var s = AppStatus()
     s.player = PlayerStatus(state: .notRunning)
-    expect(s.notices.map(\.text) == ["Start Kaset to use auto pause."], "Kaset not running")
+    expect(s.notices.map(\.text) == ["Start Kaset, Spotify or Music to use auto pause."], "Kaset not running")
     expect(s.health == .healthy, "Kaset closed is not an error")
-    s.issue = .permissionDenied
+    s.issue = PlayerIssue(player: .spotify, kind: .permissionDenied)
+    expect(s.notices.first?.text.contains("Spotify") == true, "permission notice names the player")
     expect(s.notices.first?.action == .openAutomationSettings, "permission notice offers Settings")
     s.player = PlayerStatus(state: .paused, track: "Song", artist: "Band")
     s.ownsPause = true
@@ -135,6 +136,42 @@ do {
     expect(s.nowPlayingText == "Song — Band", "track line")
     s.player = PlayerStatus(state: .stopped, track: "Song", artist: "Band")
     expect(s.nowPlayingText == nil, "no track line when stopped")
+}
+
+// MARK: Spotify / Music replies
+
+do {
+    let playing = PlayerReply.parse("playing\nspotify:track:1\nSong\nBand", for: .spotify)
+    expect(playing?.isPlaying == true && playing?.currentTrack?.id == "spotify:track:1", "spotify playing")
+    expect(playing?.currentTrack?.name == "Song" && playing?.currentTrack?.artist == "Band", "spotify track text")
+    let paused = PlayerReply.parse("paused\n0A1B\nTrack\n", for: .music)
+    expect(paused?.isPaused == true && paused?.isPlaying == false, "music paused")
+    expect(paused?.currentTrack?.id == "0A1B" && paused?.currentTrack?.artist == nil, "music empty artist is nil")
+    let stopped = PlayerReply.parse("stopped", for: .music)
+    expect(stopped?.isPlaying == false && stopped?.isPaused == false && stopped?.currentTrack == nil, "stopped, no track")
+    expect(PlayerReply.parse("???", for: .spotify) == nil, "unknown state is unreadable, not guessed")
+    expect(PlayerReply.parse("", for: .music) == nil, "empty reply is unreadable")
+    let kaset = PlayerReply.parse(#"{"isPlaying":true,"isPaused":false,"currentTrack":{"videoId":"k"}}"#, for: .kaset)
+    expect(kaset?.currentTrack?.id == "k", "kaset JSON still decodes")
+}
+
+// MARK: Which player the popover shows
+
+do {
+    let k = PlayerStatus(state: .playing, name: "Kaset")
+    let sp = PlayerStatus(state: .paused, name: "Spotify")
+    let m = PlayerStatus(state: .notRunning, name: "Music")
+    expect(PlayerStatus.displayed([.kaset: k, .spotify: sp, .music: m], owned: []).name == "Kaset", "playing wins")
+    expect(PlayerStatus.displayed([.kaset: k, .spotify: sp, .music: m], owned: [.spotify]).name == "Spotify",
+           "the player MicPause paused wins")
+    expect(PlayerStatus.displayed([.spotify: sp, .music: m], owned: []).name == "Spotify", "paused beats not running")
+    let none = PlayerStatus.displayed([.kaset: PlayerStatus(state: .notRunning, name: "Kaset")], owned: [])
+    expect(none.state == .notRunning && none.name == nil, "none running: generic row")
+    expect(PlayerStatus.displayed([:], owned: []).state == .unknown, "nothing known yet")
+    var s = AppStatus(); s.player = k
+    expect(s.playerName == "Kaset", "player name shown")
+    s.player = none
+    expect(s.playerName == "No player", "generic name")
 }
 
 print("\(checks - failures)/\(checks) checks passed")

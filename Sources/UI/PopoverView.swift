@@ -102,7 +102,7 @@ struct PopoverView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     HStack(spacing: 7) {
                         Circle().fill(playerDot).frame(width: 8, height: 8)
-                        Text("Kaset").font(.system(size: 16, weight: .medium))
+                        Text(status.playerName).font(.system(size: 16, weight: .medium))
                     }
                     Text(status.playerStateText)
                         .font(.system(size: 13))
@@ -158,7 +158,7 @@ struct PopoverView: View {
         VStack(spacing: 10) {
             toggleRow(
                 "Auto pause",
-                help: "Pause Kaset when any app starts using a microphone, and resume afterwards.",
+                help: "Pause your music player (Kaset, Spotify or Music) when any app starts using a microphone, and resume afterwards.",
                 isOn: Binding(get: { status.enabled }, set: { model.setEnabled($0) }))
             toggleRow(
                 "Launch at login",

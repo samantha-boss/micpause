@@ -1,5 +1,30 @@
 # Changelog
 
+## 1.2 — More players
+
+### Added
+- Spotify and Apple Music alongside Kaset. Every running player that is playing is paused when
+  a microphone session starts; each is resumed independently under the same ownership checks
+  (same process, still paused, same track). Only running players are ever contacted, and none
+  is ever launched.
+- The popover shows the relevant player's name, state and track (the one MicPause paused,
+  else one that is playing). Notices name the player involved.
+- Tests for Spotify/Music reply parsing and for which player is shown.
+
+### Changed
+- `NSAppleEventsUsageDescription` now mentions all supported players (it named only Kaset).
+- Internal: `KasetController` -> `PlayerController`; track identity is a generic `id`
+  (Kaset videoId, Spotify track URI, Music persistent ID).
+
+### Not included
+- Browser players (YouTube, Spotify Web): controlling them needs per-browser JavaScript-from-
+  Apple-Events and cannot verify what MicPause paused. System-wide media control would need a
+  private API and cannot honour the "only resume what I paused" rule.
+
+### Untested
+- Spotify (not installed here) and live Music/Kaset pause and resume (needs a real mic). The
+  Music script compiles (`osacompile`).
+
 ## 1.1 — Popover interface
 
 ### Changed

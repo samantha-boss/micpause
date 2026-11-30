@@ -4,18 +4,45 @@ struct PlayerStatus: Equatable {
     enum State: Equatable { case unknown, notRunning, playing, paused, stopped }
 
     var state: State = .unknown
+    var name: String?
     var track: String?
     var artist: String?
 
-    init(state: State = .unknown, track: String? = nil, artist: String? = nil) {
+    init(state: State = .unknown, name: String? = nil, track: String? = nil, artist: String? = nil) {
         self.state = state
+        self.name = name
         self.track = track
         self.artist = artist
     }
 
-    init(_ info: PlayerInfo) {
+    init(_ info: PlayerInfo, player: PlayerID) {
         let state: State = info.isPlaying ? .playing : (info.isPaused ? .paused : .stopped)
-        self.init(state: state, track: info.currentTrack?.name, artist: info.currentTrack?.artist)
+        self.init(state: state, name: player.displayName,
+                  track: info.currentTrack?.name, artist: info.currentTrack?.artist)
+    }
+
+    /// The one player the popover shows when several are running: the one MicPause paused,
+    /// else one that is playing, else paused, stopped, unknown, and finally "not running".
+    static func displayed(_ players: [PlayerID: PlayerStatus], owned: Set<PlayerID>) -> PlayerStatus {
+        func rank(_ id: PlayerID, _ status: PlayerStatus) -> Int {
+            if owned.contains(id) { return 0 }
+            switch status.state {
+            case .playing: return 1
+            case .paused: return 2
+            case .stopped: return 3
+            case .unknown: return 4
+            case .notRunning: return 5
+            }
+        }
+        let order = PlayerID.allCases
+        let best = players.min { a, b in
+            let (ra, rb) = (rank(a.key, a.value), rank(b.key, b.value))
+            return ra != rb ? ra < rb : order.firstIndex(of: a.key)! < order.firstIndex(of: b.key)!
+        }
+        guard let best else { return PlayerStatus() }
+        var result = best.value
+        if result.state == .notRunning { result.name = nil }   // none running: show a generic row
+        return result
     }
 }
 
@@ -35,7 +62,7 @@ struct AppStatus: Equatable {
     var micUnavailable = false
     var ownsPause = false
     var player = PlayerStatus()
-    var issue: PlaybackIssue?
+    var issue: PlayerIssue?
 
     var health: Health {
         if !enabled { return .disabled }
@@ -60,11 +87,13 @@ struct AppStatus: Equatable {
         case .disabled: return "Auto pause is off"
         case .attention: return "Needs attention"
         case .healthy:
-            if ownsPause { return "Kaset paused for microphone" }
+            if ownsPause { return "\(player.name ?? "Music") paused for microphone" }
             if micActive { return "Microphone active" }
             return "Waiting for microphone"
         }
     }
+
+    var playerName: String { player.name ?? "No player" }
 
     var playerStateText: String {
         switch player.state {
@@ -90,21 +119,22 @@ struct AppStatus: Equatable {
                 text: "Microphone status is unavailable. Music won't resume until it recovers.",
                 action: nil))
         }
-        switch issue {
-        case .permissionDenied:
-            result.append(Notice(
-                text: "MicPause isn't allowed to control Kaset. Turn it on under Automation.",
-                action: .openAutomationSettings))
-        case .commandFailed:
-            result.append(Notice(
-                text: "Kaset didn't respond. MicPause will try again on the next microphone use.",
-                action: nil))
-        case .unreadableState:
-            result.append(Notice(text: "Couldn't read Kaset's playback state.", action: nil))
-        case nil:
-            if player.state == .notRunning {
-                result.append(Notice(text: "Start Kaset to use auto pause.", action: nil))
+        if let issue {
+            let name = issue.player.displayName
+            switch issue.kind {
+            case .permissionDenied:
+                result.append(Notice(
+                    text: "MicPause isn't allowed to control \(name). Turn it on under Automation.",
+                    action: .openAutomationSettings))
+            case .commandFailed:
+                result.append(Notice(
+                    text: "\(name) didn't respond. MicPause will try again on the next microphone use.",
+                    action: nil))
+            case .unreadableState:
+                result.append(Notice(text: "Couldn't read \(name)'s playback state.", action: nil))
             }
+        } else if player.state == .notRunning {
+            result.append(Notice(text: "Start Kaset, Spotify or Music to use auto pause.", action: nil))
         }
         return result
     }

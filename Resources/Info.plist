@@ -7,9 +7,9 @@
 <key>CFBundleDisplayName</key><string>MicPause</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>1.1</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>1.2</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>14.2</string>
 <key>LSUIElement</key><true/>
-<key>NSAppleEventsUsageDescription</key><string>MicPause controls Kaset to pause music when the microphone becomes active and resume it afterwards.</string>
+<key>NSAppleEventsUsageDescription</key><string>MicPause controls your music player (Kaset, Spotify or Music) to pause music when the microphone becomes active and resume it afterwards.</string>
 </dict></plist>
