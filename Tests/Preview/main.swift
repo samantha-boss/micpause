@@ -7,7 +7,8 @@ MainActor.assumeIsolated {
     guard CommandLine.arguments.count == 2 else { print("usage: preview <output-dir>"); exit(2) }
     let outDir = URL(fileURLWithPath: CommandLine.arguments[1])
     try? FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
-    _ = NSApplication.shared
+    NSApplication.shared.setActivationPolicy(.accessory)
+    NSApp.activate(ignoringOtherApps: true)
 
     func status(_ build: (inout AppStatus) -> Void) -> AppStatus {
         var s = AppStatus()
@@ -36,11 +37,14 @@ MainActor.assumeIsolated {
             window.appearance = NSAppearance(named: appearance)
             window.backgroundColor = .windowBackgroundColor
             window.contentView = host
+            window.makeKeyAndOrderFront(nil)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
             host.layoutSubtreeIfNeeded()
             guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
             host.cacheDisplay(in: host.bounds, to: rep)
             let png = rep.representation(using: .png, properties: [:])
             try? png?.write(to: outDir.appendingPathComponent("\(name)-\(appearanceName).png"))
+            window.orderOut(nil)
         }
     }
     print("wrote previews to \(outDir.path)")
