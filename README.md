@@ -118,3 +118,7 @@ scripts             build, install, rollback, test, preview, icon
 ```
 
 See [CHANGELOG.md](CHANGELOG.md) for the history and the verification record.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
